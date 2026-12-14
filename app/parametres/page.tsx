@@ -338,7 +338,7 @@ export default function ParametresPage() {
 
         <h2 style={{ fontSize: 18, margin: '32px 0 12px' }}>👥 Gestion des admins</h2>
         <p style={{ fontSize: 13, color: '#666', marginBottom: 8 }}>
-          Les administrateurs peuvent gérer la ligue, valider les défis et modifier les fiches.
+          Les administrateurs peuvent gérer la ligue, saisir les résultats et modifier les fiches.
         </p>
         <p style={{ fontSize: 13, color: '#666', marginBottom: 16 }}>
           Les joueurs hybrides peuvent aussi se positionner comme gardien pendant les entraînements.

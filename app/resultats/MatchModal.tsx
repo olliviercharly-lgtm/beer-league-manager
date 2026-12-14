@@ -9,8 +9,6 @@ const CLUB_BLUE = '#003F6E'
 type Training = { id: string; date_time: string; location: string }
 type ResultRow = { id: string; training_id: string; score_noir: number; score_blanc: number }
 type Highlight = { id: string; result_id: string; text: string; position: number }
-type Challenge = { id: string; icon: string; title: string; description: string; points: number; status: string }
-type ResultChallenge = { id: string; result_id: string; challenge_id: string; team: string }
 type LeaguePlayer = { id: string; first_name: string; last_name: string; team: string; position: string | null }
 type AttendanceRow = { id: string; player_id: string; status: string; team: string | null }
 type TeamKey = 'noir' | 'blanc'
@@ -31,13 +29,11 @@ type Props = {
   training: Training
   result: ResultRow | null
   highlights: Highlight[]
-  resultChallenges: ResultChallenge[]
-  challenges: Challenge[]
   onClose: () => void
   onSaved: () => void
 }
 
-export default function MatchModal({ training, result, highlights, resultChallenges, challenges, onClose, onSaved }: Props) {
+export default function MatchModal({ training, result, highlights, onClose, onSaved }: Props) {
   const supabase = createClient()
   const teams = useLeagueTeams()
   const [leaguePlayers, setLeaguePlayers] = useState<LeaguePlayer[]>([])
@@ -50,16 +46,6 @@ export default function MatchModal({ training, result, highlights, resultChallen
   const [highlightInputs, setHighlightInputs] = useState<string[]>(
     highlights.length > 0 ? highlights.map((h) => h.text) : ['']
   )
-  const [selections, setSelections] = useState<Record<string, { noir: boolean; blanc: boolean }>>(() => {
-    const init: Record<string, { noir: boolean; blanc: boolean }> = {}
-    challenges.forEach((c) => {
-      init[c.id] = {
-        noir: resultChallenges.some((rc) => rc.challenge_id === c.id && rc.team === 'noir'),
-        blanc: resultChallenges.some((rc) => rc.challenge_id === c.id && rc.team === 'blanc'),
-      }
-    })
-    return init
-  })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -153,13 +139,6 @@ export default function MatchModal({ training, result, highlights, resultChallen
     return null
   }
 
-  function toggleTeam(challengeId: string, team: 'noir' | 'blanc') {
-    setSelections((prev) => ({
-      ...prev,
-      [challengeId]: { ...prev[challengeId], [team]: !prev[challengeId]?.[team] },
-    }))
-  }
-
   function handleAddHighlight() {
     setHighlightInputs([...highlightInputs, ''])
   }
@@ -217,16 +196,6 @@ export default function MatchModal({ training, result, highlights, resultChallen
       )
     }
 
-    await supabase.from('result_challenges').delete().eq('result_id', resultId)
-    const challengeRows: { result_id: string; challenge_id: string; team: string }[] = []
-    Object.entries(selections).forEach(([challengeId, sel]) => {
-      if (sel.noir) challengeRows.push({ result_id: resultId!, challenge_id: challengeId, team: 'noir' })
-      if (sel.blanc) challengeRows.push({ result_id: resultId!, challenge_id: challengeId, team: 'blanc' })
-    })
-    if (challengeRows.length > 0) {
-      await supabase.from('result_challenges').insert(challengeRows)
-    }
-
     const rosterError = await saveRoster()
     if (rosterError) {
       setError(`Résultat enregistré, mais la liste des joueurs n'a pas pu être mise à jour : ${rosterError}`)
@@ -238,13 +207,6 @@ export default function MatchModal({ training, result, highlights, resultChallen
     setSaving(false)
     onSaved()
     onClose()
-  }
-
-  function statusLabel(sel: { noir: boolean; blanc: boolean } | undefined) {
-    if (!sel || (!sel.noir && !sel.blanc)) return 'Non validé'
-    if (sel.noir && sel.blanc) return 'Validé — Noir & Blanc'
-    if (sel.noir) return 'Validé — Noir'
-    return 'Validé — Blanc'
   }
 
   return (
@@ -409,76 +371,6 @@ export default function MatchModal({ training, result, highlights, resultChallen
           >
             + Ajouter un fait saillant
           </button>
-
-          <div style={{ fontSize: 12, fontWeight: 'bold', color: '#888', letterSpacing: 0.5, marginBottom: 12 }}>
-            DÉFIS D&apos;ÉQUIPE À VALIDER (LES DEUX ÉQUIPES PEUVENT VALIDER LE MÊME DÉFI)
-          </div>
-
-          {challenges.map((c) => {
-            const sel = selections[c.id]
-            const validated = sel && (sel.noir || sel.blanc)
-            return (
-              <div
-                key={c.id}
-                style={{ border: validated ? `2px solid ${CLUB_BLUE}` : '1px solid #eee', borderRadius: 14, padding: 14, marginBottom: 12 }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                      <span style={{ fontSize: 18 }}>{c.icon}</span>
-                      <span style={{ fontWeight: 'bold', fontSize: 16 }}>{c.title}</span>
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-                      <span style={{ background: '#EAF1FB', color: CLUB_BLUE, borderRadius: 999, padding: '3px 10px', fontSize: 12 }}>
-                        👥 Défi d&apos;Équipe
-                      </span>
-                      <span style={{ background: '#F0F0F0', color: '#555', borderRadius: 999, padding: '3px 10px', fontSize: 12 }}>
-                        +{c.points} pts
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 14, color: '#555', marginBottom: 6 }}>{c.description}</div>
-                    <div style={{ fontSize: 13, fontWeight: 'bold', color: validated ? CLUB_BLUE : '#999' }}>
-                      {statusLabel(sel)}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 }}>
-                    <button
-                      type="button"
-                      onClick={() => toggleTeam(c.id, 'noir')}
-                      style={{
-                        padding: '6px 16px',
-                        borderRadius: 999,
-                        border: sel?.noir ? 'none' : '1px solid #ccc',
-                        background: sel?.noir ? '#111' : '#fff',
-                        color: sel?.noir ? '#fff' : '#666',
-                        cursor: 'pointer',
-                        fontSize: 13,
-                        fontWeight: sel?.noir ? 'bold' : 'normal',
-                      }}
-                    >
-                      Noir
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleTeam(c.id, 'blanc')}
-                      style={{
-                        padding: '6px 16px',
-                        borderRadius: 999,
-                        border: sel?.blanc ? 'none' : '1px solid #ccc',
-                        background: sel?.blanc ? '#ddd' : '#fff',
-                        color: '#333',
-                        cursor: 'pointer',
-                        fontSize: 13,
-                        fontWeight: sel?.blanc ? 'bold' : 'normal',
-                      }}
-                    >
-                      Blanc
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )
-          })}
 
           {error && <p style={{ color: '#B23A2E', fontSize: 13, marginTop: 8 }}>{error}</p>}
 

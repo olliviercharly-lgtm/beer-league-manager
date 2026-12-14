@@ -15,7 +15,7 @@ const LINKS = [
   { href: '/calendar', label: 'Calendrier' },
   { href: '/vestiaire', label: 'Vestiaire' },
   { href: '/resultats', label: 'Résultats' },
-  { href: '/defis', label: 'Défis' },
+  { href: '/stats', label: 'Stats' },
   { href: '/gazette', label: 'Gazette' },
 ]
 

@@ -15,8 +15,6 @@ type Player = { id: string; role: string }
 type Training = { id: string; date_time: string; location: string }
 type Result = { id: string; training_id: string; score_noir: number; score_blanc: number }
 type Highlight = { id: string; result_id: string; text: string; position: number }
-type Challenge = { id: string; icon: string; title: string; description: string; points: number; status: string }
-type ResultChallenge = { id: string; result_id: string; challenge_id: string; team: string }
 
 export default function ResultatsPage() {
   const supabase = createClient()
@@ -26,8 +24,6 @@ export default function ResultatsPage() {
   const [pastTrainings, setPastTrainings] = useState<Training[]>([])
   const [results, setResults] = useState<Result[]>([])
   const [highlights, setHighlights] = useState<Highlight[]>([])
-  const [challenges, setChallenges] = useState<Challenge[]>([])
-  const [resultChallenges, setResultChallenges] = useState<ResultChallenge[]>([])
   const [loading, setLoading] = useState(true)
   const [activeTrainingId, setActiveTrainingId] = useState<string | null>(null)
 
@@ -35,15 +31,13 @@ export default function ResultatsPage() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
 
-    const [meResult, trainingsResult, challengesResult] = await Promise.all([
+    const [meResult, trainingsResult] = await Promise.all([
       supabase.from('players').select('id, role').eq('auth_user_id', user.id).single(),
       supabase.from('trainings').select('id, date_time, location').lt('date_time', new Date().toISOString()).order('date_time', { ascending: false }),
-      supabase.from('challenges').select('id, icon, title, description, points, status'),
     ])
 
     setMe(meResult.data)
     setPastTrainings(trainingsResult.data || [])
-    setChallenges(challengesResult.data || [])
 
     const trainingIds = (trainingsResult.data || []).map((t) => t.id)
     if (trainingIds.length > 0) {
@@ -55,20 +49,18 @@ export default function ResultatsPage() {
 
       const resultIds = (resultsData || []).map((r) => r.id)
       if (resultIds.length > 0) {
-        const [highlightsResult, rcResult] = await Promise.all([
-          supabase.from('highlights').select('id, result_id, text, position').in('result_id', resultIds).order('position', { ascending: true }),
-          supabase.from('result_challenges').select('id, result_id, challenge_id, team').in('result_id', resultIds),
-        ])
-        setHighlights(highlightsResult.data || [])
-        setResultChallenges(rcResult.data || [])
+        const { data: highlightsData } = await supabase
+          .from('highlights')
+          .select('id, result_id, text, position')
+          .in('result_id', resultIds)
+          .order('position', { ascending: true })
+        setHighlights(highlightsData || [])
       } else {
         setHighlights([])
-        setResultChallenges([])
       }
     } else {
       setResults([])
       setHighlights([])
-      setResultChallenges([])
     }
 
     setLoading(false)
@@ -141,7 +133,6 @@ export default function ResultatsPage() {
   const activeTraining = pastTrainings.find((t) => t.id === activeTrainingId) || null
   const activeResult = activeTraining ? results.find((r) => r.training_id === activeTraining.id) || null : null
   const activeHighlights = activeResult ? highlights.filter((h) => h.result_id === activeResult.id) : []
-  const activeResultChallenges = activeResult ? resultChallenges.filter((rc) => rc.result_id === activeResult.id) : []
 
   return (
     <div>
@@ -202,7 +193,6 @@ export default function ResultatsPage() {
           .map((training) => {
             const result = results.find((r) => r.training_id === training.id)!
             const matchHighlights = highlights.filter((h) => h.result_id === result.id)
-            const matchChallenges = resultChallenges.filter((rc) => rc.result_id === result.id)
 
             return (
               <div
@@ -229,27 +219,10 @@ export default function ResultatsPage() {
                 </div>
 
                 {matchHighlights.length > 0 && (
-                  <div style={{ fontSize: 15, color: '#1A1A1A', lineHeight: 1.6, marginBottom: matchChallenges.length > 0 ? 12 : 0 }}>
+                  <div style={{ fontSize: 15, color: '#1A1A1A', lineHeight: 1.6, marginBottom: 0 }}>
                     {matchHighlights.map((h) => (
                       <div key={h.id} style={{ marginBottom: 8 }}>• {h.text}</div>
                     ))}
-                  </div>
-                )}
-
-                {matchChallenges.length > 0 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: isAdmin ? 12 : 0 }}>
-                    {matchChallenges.map((rc) => {
-                      const challenge = challenges.find((c) => c.id === rc.challenge_id)
-                      if (!challenge) return null
-                      return (
-                        <span
-                          key={rc.id}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 14px', borderRadius: 999, border: '1px solid #ccc', fontSize: 13, color: '#333' }}
-                        >
-                          ✓ {challenge.title} <em style={{ fontStyle: 'italic', color: '#777' }}>({rc.team === 'noir' ? teams.noirName : teams.blancName})</em>
-                        </span>
-                      )
-                    })}
                   </div>
                 )}
 
@@ -280,8 +253,6 @@ export default function ResultatsPage() {
           training={activeTraining}
           result={activeResult}
           highlights={activeHighlights}
-          resultChallenges={activeResultChallenges}
-          challenges={challenges}
           onClose={() => setActiveTrainingId(null)}
           onSaved={loadAll}
         />
