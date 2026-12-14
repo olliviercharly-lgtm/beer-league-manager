@@ -7,7 +7,7 @@ import NavBar from '@/app/components/NavBar'
 import { SkeletonList } from '@/app/components/SkeletonCard'
 import PlayerModal from './PlayerModal'
 import { useLeagueTeams, getContrastText } from '@/lib/useLeagueTeams'
-import { loadBeerCounts, packsLabel, seasonLabel } from '@/lib/beerStats'
+import { loadBeerCounts, packsLabel } from '@/lib/beerStats'
 
 type Player = {
   id: string
@@ -39,7 +39,6 @@ function VestiaireContent() {
   const [results, setResults] = useState<ResultRow[]>([])
   const [loading, setLoading] = useState(true)
   const [beerCounts, setBeerCounts] = useState<Record<string, number>>({})
-  const [showFullBeerRanking, setShowFullBeerRanking] = useState(false)
   const [search, setSearch] = useState('')
   const [teamFilter, setTeamFilter] = useState<'all' | 'noir' | 'blanc'>('all')
   const [positionFilter, setPositionFilter] = useState<'all' | 'attaquant' | 'defenseur' | 'gardien'>('all')
@@ -109,20 +108,6 @@ function VestiaireContent() {
     return list
   }, [players, teamFilter, positionFilter, search, me])
 
-  const beerRanking = useMemo(() => {
-    const ranked = players
-      .map((p) => ({ player: p, count: beerCounts[p.id] || 0 }))
-      .filter((r) => r.count > 0)
-      .sort((a, b) => b.count - a.count || a.player.first_name.localeCompare(b.player.first_name))
-    // Rang partagé en cas d'égalité (deux joueurs à 4 packs sont tous les deux 2e)
-    const withRanks: { player: Player; count: number; rank: number }[] = []
-    for (let i = 0; i < ranked.length; i++) {
-      const sameAsPrevious = i > 0 && ranked[i].count === ranked[i - 1].count
-      withRanks.push({ ...ranked[i], rank: sameAsPrevious ? withRanks[i - 1].rank : i + 1 })
-    }
-    return withRanks
-  }, [players, beerCounts])
-
   function openPlayer(id: string, edit?: boolean) {
     router.push(`/vestiaire?player=${id}${edit ? '&edit=1' : ''}`, { scroll: false })
   }
@@ -146,51 +131,6 @@ function VestiaireContent() {
     <div>
       <NavBar />
       <div style={{ maxWidth: 900, margin: '40px auto', fontFamily: 'sans-serif', padding: '0 16px' }}>
-        <div className="blm-card" style={{ marginBottom: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-            <div style={{ fontWeight: 'bold', fontSize: 16 }}>🍺 Les mécènes de la saison</div>
-            <div style={{ fontSize: 12, color: '#888' }}>Saison {seasonLabel()}</div>
-          </div>
-          {beerRanking.length === 0 ? (
-            <div style={{ fontSize: 14, color: '#666' }}>
-              Aucun pack ramené pour l&apos;instant cette saison. Le premier mécène entrera dans la légende.
-            </div>
-          ) : (
-            <>
-              {(showFullBeerRanking ? beerRanking : beerRanking.filter((r) => r.rank <= 3)).map((r) => {
-                const medal = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : `${r.rank}.`
-                const isMeRow = r.player.id === me?.id
-                return (
-                  <div
-                    key={r.player.id}
-                    onClick={() => openPlayer(r.player.id)}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 10, cursor: 'pointer',
-                      background: isMeRow ? '#FBF3DD' : 'transparent',
-                    }}
-                  >
-                    <span style={{ width: 28, textAlign: 'center', fontSize: r.rank <= 3 ? 20 : 14, fontWeight: 700, color: '#666', flexShrink: 0 }}>{medal}</span>
-                    <span style={{ flex: 1, minWidth: 0, fontWeight: r.rank === 1 ? 700 : 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {r.player.first_name} {r.player.last_name}
-                      {isMeRow && <span style={{ fontSize: 11, color: '#8A6D1A', marginLeft: 6 }}>(moi)</span>}
-                    </span>
-                    <span style={{ fontWeight: 700, color: '#8A6D1A', whiteSpace: 'nowrap' }}>{packsLabel(r.count)}</span>
-                  </div>
-                )
-              })}
-              {beerRanking.some((r) => r.rank > 3) && (
-                <button
-                  type="button"
-                  onClick={() => setShowFullBeerRanking((v) => !v)}
-                  style={{ marginTop: 6, background: 'none', border: 'none', padding: 0, color: CLUB_BLUE, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
-                >
-                  {showFullBeerRanking ? 'Réduire ▴' : 'Voir le classement complet ▾'}
-                </button>
-              )}
-            </>
-          )}
-        </div>
-
         <div className="blm-card" style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 24 }}>
           <input
             placeholder="Rechercher un joueur..."
