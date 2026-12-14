@@ -6,7 +6,12 @@ import { useRouter } from 'next/navigation'
 const CLUB_BLUE = '#003F6E'
 
 export type RankingRow = {
+  /** Identifiant unique de la ligne (par défaut : playerId) */
+  key?: string
+  /** Joueur dont la fiche s'ouvre au clic */
   playerId: string
+  /** Joueurs concernés, pour surligner la ligne du joueur connecté (par défaut : playerId) */
+  playerIds?: string[]
   name: string
   /** Valeur utilisée pour le classement et les égalités */
   value: number
@@ -62,11 +67,11 @@ export default function RankingCard({
         <>
           {visible.map((r) => {
             const medal = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : `${r.rank}.`
-            const isMeRow = r.playerId === meId
+            const isMeRow = !!meId && (r.playerIds ?? [r.playerId]).includes(meId)
             const isLeader = r.rank === 1
             return (
               <div
-                key={r.playerId}
+                key={r.key ?? r.playerId}
                 onClick={() => router.push(`/vestiaire?player=${r.playerId}`)}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 10, borderRadius: 10, cursor: 'pointer',
