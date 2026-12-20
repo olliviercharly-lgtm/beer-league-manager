@@ -9,9 +9,6 @@ import RankingCard, { type RankingRow } from './RankingCard'
 // Nombre minimum de matchs joués pour entrer dans les classements au taux de victoire
 // (évite qu'un joueur à 1 match / 1 victoire soit "Top player" avec 100 %)
 const MIN_MATCHES_FOR_RATE = 3
-// Nombre minimum de matchs joués ensemble (même équipe) pour le duo magique
-const MIN_MATCHES_FOR_DUO = 3
-
 type TeamKey = 'noir' | 'blanc'
 type Player = { id: string; first_name: string; last_name: string; team: string }
 type AttendanceRow = { player_id: string; training_id: string; status: string; team: string | null; forfait_reason?: string | null }
@@ -95,8 +92,6 @@ export default function Rankings() {
     // Par joueur : matchs, victoires, +/- et matchs joués dans l'autre équipe.
     // Un match compte quand le joueur était présent et que la feuille de match a été saisie.
     const stats: Record<string, { matches: number; wins: number; plusMinus: number; transfers: number }> = {}
-    // Par match : composition effective de chaque équipe (pour le duo magique)
-    const lineups: Record<string, Record<TeamKey, string[]>> = {}
     // Forfaits sur la saison, avec l'excuse la plus récente
     const forfaits: Record<string, { count: number; lastReason: string | null; lastDate: number }> = {}
 
@@ -129,39 +124,15 @@ export default function Rankings() {
       s.plusMinus += mine - other
       if (a.team && a.team !== player.team) s.transfers += 1
       stats[a.player_id] = s
-
-      if (!lineups[a.training_id]) lineups[a.training_id] = { noir: [], blanc: [] }
-      lineups[a.training_id][team].push(a.player_id)
     })
 
-    // Duo magique : pour chaque paire de joueurs alignés dans la même équipe
-    const duos: Record<string, { a: string; b: string; matches: number; wins: number }> = {}
-    Object.entries(lineups).forEach(([trainingId, teamsOfMatch]) => {
-      const result = resultsByTraining[trainingId]
-      ;(['noir', 'blanc'] as TeamKey[]).forEach((team) => {
-        const ids = [...teamsOfMatch[team]].sort()
-        const mine = team === 'noir' ? result.score_noir : result.score_blanc
-        const other = team === 'noir' ? result.score_blanc : result.score_noir
-        for (let i = 0; i < ids.length; i++) {
-          for (let j = i + 1; j < ids.length; j++) {
-            const key = `${ids[i]}|${ids[j]}`
-            const d = duos[key] || { a: ids[i], b: ids[j], matches: 0, wins: 0 }
-            d.matches += 1
-            if (mine > other) d.wins += 1
-            duos[key] = d
-          }
-        }
-      })
-    })
-
-    return { playerById, stats, forfaits, duos }
+    return { playerById, stats, forfaits }
   }, [players, attendance, results, trainings])
 
   if (loading) return <SkeletonList count={3} lines={2} />
 
-  const { playerById, stats, forfaits, duos } = computed
+  const { stats, forfaits } = computed
   const nameOf = (p: Player) => `${p.first_name} ${p.last_name}`
-  const shortName = (p: Player) => `${p.first_name} ${p.last_name ? `${p.last_name.charAt(0)}.` : ''}`.trim()
   const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
 
   const beerRows: RankingRow[] = players
@@ -228,22 +199,6 @@ export default function Rankings() {
       detail: `sur ${plural(stats[p.id].matches, 'match')}`,
     }))
 
-  const duoRows: RankingRow[] = Object.values(duos)
-    .filter((d) => d.matches >= MIN_MATCHES_FOR_DUO && playerById[d.a] && playerById[d.b])
-    .map((d) => {
-      const pct = Math.round((d.wins / d.matches) * 100)
-      const [pa, pb] = [playerById[d.a], playerById[d.b]].sort((x, y) => x.first_name.localeCompare(y.first_name))
-      return {
-        key: `${d.a}|${d.b}`,
-        playerId: pa.id,
-        playerIds: [d.a, d.b],
-        name: `${shortName(pa)} & ${shortName(pb)}`,
-        value: pct + d.matches / 10000,
-        label: `${pct} %`,
-        detail: `${d.wins} V / ${plural(d.matches, 'match')} ensemble`,
-      }
-    })
-
   const season = `Saison ${seasonLabel()}`
   const rateNote = `${season} · min. ${MIN_MATCHES_FOR_RATE} matchs`
   const notEnough = `Personne n'a encore joué ${MIN_MATCHES_FOR_RATE} matchs cette saison.`
@@ -271,11 +226,6 @@ export default function Rankings() {
         icon="➕" title="Le Différentiel" subtitle={`${season} · +/- : buts pour − buts contre`} rows={plusMinusRows} meId={meId}
         accent="#003F6E" leaderBackground="#F2F7FC"
         emptyText="Aucun match joué pour l'instant cette saison."
-      />
-      <RankingCard
-        icon="🤝" title="Le duo magique" subtitle={`${season} · min. ${MIN_MATCHES_FOR_DUO} matchs ensemble`} rows={duoRows} meId={meId}
-        accent="#2E7D5B" leaderBackground="#EEF7F2"
-        emptyText={`Aucun duo n'a encore joué ${MIN_MATCHES_FOR_DUO} matchs dans la même équipe cette saison.`}
       />
       <RankingCard
         icon="🧳" title="Le mercenaire" subtitle={`${season} · matchs joués dans l'autre équipe`} rows={mercenaryRows} meId={meId}
