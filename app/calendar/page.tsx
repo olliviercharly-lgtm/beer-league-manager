@@ -3,7 +3,8 @@
 import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { useLeagueTeams } from '@/lib/useLeagueTeams'
+import { useLeagueTeams, getContrastText } from '@/lib/useLeagueTeams'
+import { loadDrafts, teamsForMatch, type Draft } from '@/lib/drafts'
 import { useGameNumbers } from '@/lib/useGameNumbers'
 import NavBar from '@/app/components/NavBar'
 import ShareButton from '@/app/components/ShareButton'
@@ -125,6 +126,7 @@ function CalendarPageInner() {
   const [editLocation, setEditLocation] = useState('')
   const [positionOverrides, setPositionOverrides] = useState<Record<string, string>>({})
   const [forfaitTrainingId, setForfaitTrainingId] = useState<string | null>(null)
+  const [drafts, setDrafts] = useState<Draft[]>([])
 
   async function loadAll() {
     const { data: { user } } = await supabase.auth.getUser()
@@ -149,6 +151,7 @@ function CalendarPageInner() {
       .order('date_time', { ascending: true })
 
     setTrainings(trainingsData || [])
+    setDrafts(await loadDrafts(supabase, (trainingsData || []).map((t: { id: string }) => t.id)))
 
     setExpandedTrainings((prev) => {
       if (prev !== null) return prev
@@ -232,11 +235,17 @@ function CalendarPageInner() {
 
   async function setMyStatus(trainingId: string, status: string) {
     if (!me) return
-    await supabase.from('attendance').upsert(
-      { training_id: trainingId, player_id: me.id, status, team: me.position === 'gardien' ? null : me.team },
-      { onConflict: 'training_id,player_id' }
-    )
     const myRow = attendance.find((a) => a.training_id === trainingId && a.player_id === me.id)
+    if (myRow) {
+      // Réponse déjà donnée : on ne change que le statut, pour garder l'équipe attribuée
+      // pour ce match (draft ou transfert par un admin)
+      await supabase.from('attendance').update({ status }).eq('id', myRow.id)
+    } else {
+      await supabase.from('attendance').upsert(
+        { training_id: trainingId, player_id: me.id, status, team: me.position === 'gardien' ? null : me.team },
+        { onConflict: 'training_id,player_id' }
+      )
+    }
     if (status === 'forfait') {
       if (myRow?.brings_beer) {
         await supabase.from('attendance').update({ brings_beer: false }).eq('id', myRow.id)
@@ -486,6 +495,10 @@ function CalendarPageInner() {
           const trainingBeerNames = beerNames(training.id)
           const iBringBeer = !!myRow?.brings_beer
           const pendingCount = trainingPendingNames.length
+          const draft = drafts.find((d) => d.training_id === training.id)
+          const captainFirstName = (id: string | null) =>
+            rows.find((r) => r.player_id === id)?.players?.first_name ?? null
+          const mt = teamsForMatch(teams, draft, captainFirstName)
 
           return (
             <div
@@ -679,9 +692,36 @@ function CalendarPageInner() {
                     </div>
                   </div>
 
+                  <div
+                    className="blm-subcard"
+                    style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 10, background: mt.drafted ? '#EAF2FB' : '#fff' }}
+                  >
+                    <span style={{ fontSize: 22 }}>🎲</span>
+                    <div style={{ flex: 1, fontSize: 14, lineHeight: 1.4, minWidth: 0 }}>
+                      {mt.drafted ? (
+                        <>
+                          <strong>Match drafté</strong> : {mt.noirName} vs {mt.blancName}
+                        </>
+                      ) : draft && (draft.captain_a || draft.captain_b) ? (
+                        <>
+                          <strong>Draft en préparation</strong> : {captainFirstName(draft.captain_a ?? draft.captain_b)} est capitaine, il en manque un.
+                        </>
+                      ) : (
+                        <span style={{ color: '#666' }}>Envie de brasser les équipes ? Deux capitaines volontaires peuvent drafter ce match.</span>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => router.push(`/draft?training=${training.id}`)}
+                      className="blm-pill"
+                      style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+                    >
+                      {mt.drafted ? 'Voir le draft' : draft ? 'Rejoindre' : 'Lancer'}
+                    </button>
+                  </div>
+
                   {[
-                    { key: 'blanc', label: teams.blancName, rows: blancs, other: 'noir', otherLabel: teams.noirName, dot: <span style={{ width: 14, height: 14, borderRadius: '50%', background: teams.blancColor, border: '2px solid rgba(0,0,0,0.25)', display: 'inline-block' }} /> },
-                    { key: 'noir', label: teams.noirName, rows: noirs, other: 'blanc', otherLabel: teams.blancName, dot: <span style={{ width: 14, height: 14, borderRadius: '50%', background: teams.noirColor, display: 'inline-block' }} /> },
+                    { key: 'blanc', label: mt.blancName, rows: blancs, other: 'noir', otherLabel: mt.noirName, dot: <span style={{ width: 14, height: 14, borderRadius: '50%', background: mt.blancColor, border: '2px solid rgba(0,0,0,0.25)', display: 'inline-block' }} /> },
+                    { key: 'noir', label: mt.noirName, rows: noirs, other: 'blanc', otherLabel: mt.blancName, dot: <span style={{ width: 14, height: 14, borderRadius: '50%', background: mt.noirColor, display: 'inline-block' }} /> },
                     { key: 'gardiens', label: 'Gardiens', rows: gardiens, other: null, otherLabel: null, dot: <span style={{ width: 14, height: 14, borderRadius: '50%', background: CLUB_GOLD, display: 'inline-block' }} /> },
                     { key: 'forfaits', label: 'Forfaits', rows: forfaits, other: null, otherLabel: null, dot: <span style={{ width: 14, height: 14, borderRadius: '50%', background: '#B23A2E', display: 'inline-block' }} /> },
                   ].map((block) => {
@@ -756,22 +796,22 @@ function CalendarPageInner() {
                                           style={{
                                             padding: '6px 12px', borderRadius: 20, fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
                                             border: '1px solid rgba(0,0,0,0.25)',
-                                            background: r.team === 'blanc' ? teams.blancColor : '#fff',
-                                            color: r.team === 'blanc' ? '#1A1A1A' : '#999',
+                                            background: r.team === 'blanc' ? mt.blancColor : '#fff',
+                                            color: r.team === 'blanc' ? getContrastText(mt.blancColor) : '#999',
                                           }}
                                         >
-                                          {teams.blancName}
+                                          {mt.blancName}
                                         </button>
                                         <button
                                           onClick={() => handleSetGoalieTeam(r, 'noir')}
                                           style={{
                                             padding: '6px 12px', borderRadius: 20, fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
-                                            border: `1px solid ${teams.noirColor}`,
-                                            background: r.team === 'noir' ? teams.noirColor : '#fff',
-                                            color: r.team === 'noir' ? '#fff' : '#999',
+                                            border: `1px solid ${mt.noirColor}`,
+                                            background: r.team === 'noir' ? mt.noirColor : '#fff',
+                                            color: r.team === 'noir' ? getContrastText(mt.noirColor) : '#999',
                                           }}
                                         >
-                                          {teams.noirName}
+                                          {mt.noirName}
                                         </button>
                                       </div>
                                     </div>

@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { SkeletonList } from '@/app/components/SkeletonCard'
 import { useLeagueTeams } from '@/lib/useLeagueTeams'
 import { seasonLabel, seasonStart } from '@/lib/beerStats'
+import { loadDrafts, startedDraftsByTraining } from '@/lib/drafts'
 
 type TeamKey = 'noir' | 'blanc'
 type Training = { id: string; date_time: string }
@@ -36,11 +37,13 @@ export default function TeamStats() {
       const { data: results } = ids.length > 0
         ? await supabase.from('results').select('training_id, score_noir, score_blanc').in('training_id', ids)
         : { data: [] as ResultRow[] }
+      // Les matchs draftés n'opposent pas les équipes habituelles : exclus des stats d'équipes
+      const drafted = startedDraftsByTraining(await loadDrafts(supabase, ids))
       const dateById: Record<string, Date> = {}
       list.forEach((t) => { dateById[t.id] = new Date(t.date_time) })
       setMatches(
         ((results || []) as ResultRow[])
-          .filter((r) => dateById[r.training_id])
+          .filter((r) => dateById[r.training_id] && !drafted[r.training_id])
           .map((r) => ({ ...r, date: dateById[r.training_id] }))
           .sort((a, b) => a.date.getTime() - b.date.getTime())
       )

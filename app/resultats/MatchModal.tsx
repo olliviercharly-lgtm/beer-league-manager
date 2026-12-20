@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { useLeagueTeams } from '@/lib/useLeagueTeams'
+import { useLeagueTeams, type LeagueTeams } from '@/lib/useLeagueTeams'
 
 const CLUB_BLUE = '#003F6E'
 
@@ -29,13 +29,16 @@ type Props = {
   training: Training
   result: ResultRow | null
   highlights: Highlight[]
+  /** Noms et couleurs propres au match (draft) */
+  teamsOverride?: LeagueTeams
   onClose: () => void
   onSaved: () => void
 }
 
-export default function MatchModal({ training, result, highlights, onClose, onSaved }: Props) {
+export default function MatchModal({ training, result, highlights, teamsOverride, onClose, onSaved }: Props) {
   const supabase = createClient()
-  const teams = useLeagueTeams()
+  const leagueTeams = useLeagueTeams()
+  const teams = teamsOverride ?? leagueTeams
   const [leaguePlayers, setLeaguePlayers] = useState<LeaguePlayer[]>([])
   const [initialAttendance, setInitialAttendance] = useState<AttendanceRow[]>([])
   const [roster, setRoster] = useState<Record<string, TeamKey>>({})

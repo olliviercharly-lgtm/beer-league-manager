@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { SkeletonList } from '@/app/components/SkeletonCard'
 import { loadBeerCounts, packsLabel, seasonLabel, seasonStart } from '@/lib/beerStats'
 import RankingCard, { type RankingRow } from './RankingCard'
+import { loadDrafts, startedDraftsByTraining } from '@/lib/drafts'
 
 // Nombre minimum de matchs joués pour entrer dans les classements au taux de victoire
 // (évite qu'un joueur à 1 match / 1 victoire soit "Top player" avec 100 %)
@@ -23,6 +24,7 @@ export default function Rankings() {
   const [trainings, setTrainings] = useState<Training[]>([])
   const [results, setResults] = useState<ResultRow[]>([])
   const [beerCounts, setBeerCounts] = useState<Record<string, number>>({})
+  const [draftedIds, setDraftedIds] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -74,6 +76,7 @@ export default function Rankings() {
       setAttendance(attendanceRows)
       setResults(resultRows)
       setBeerCounts(beerRes)
+      setDraftedIds(new Set(Object.keys(startedDraftsByTraining(await loadDrafts(supabase, ids)))))
       setLoading(false)
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -122,12 +125,13 @@ export default function Rankings() {
       s.matches += 1
       if (mine > other) s.wins += 1
       s.plusMinus += mine - other
-      if (a.team && a.team !== player.team) s.transfers += 1
+      // Un match drafté n'est pas un transfert : l'équipe y est choisie par les capitaines
+      if (a.team && a.team !== player.team && !draftedIds.has(a.training_id)) s.transfers += 1
       stats[a.player_id] = s
     })
 
     return { playerById, stats, forfaits }
-  }, [players, attendance, results, trainings])
+  }, [players, attendance, results, trainings, draftedIds])
 
   if (loading) return <SkeletonList count={3} lines={2} />
 

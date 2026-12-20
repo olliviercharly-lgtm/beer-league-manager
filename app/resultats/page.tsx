@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useLeagueTeams, getContrastText } from '@/lib/useLeagueTeams'
+import { loadDrafts, startedDraftsByTraining, teamsForMatch, type Draft } from '@/lib/drafts'
 import { useGameNumbers } from '@/lib/useGameNumbers'
 import NavBar from '@/app/components/NavBar'
 import { SkeletonList } from '@/app/components/SkeletonCard'
@@ -26,6 +27,8 @@ export default function ResultatsPage() {
   const [highlights, setHighlights] = useState<Highlight[]>([])
   const [loading, setLoading] = useState(true)
   const [activeTrainingId, setActiveTrainingId] = useState<string | null>(null)
+  const [drafts, setDrafts] = useState<Draft[]>([])
+  const [firstNames, setFirstNames] = useState<Record<string, string>>({})
 
   async function loadAll() {
     const { data: { user } } = await supabase.auth.getUser()
@@ -40,6 +43,15 @@ export default function ResultatsPage() {
     setPastTrainings(trainingsResult.data || [])
 
     const trainingIds = (trainingsResult.data || []).map((t) => t.id)
+    const draftList = await loadDrafts(supabase, trainingIds)
+    setDrafts(draftList)
+    const captainIds = draftList.flatMap((d) => [d.captain_a, d.captain_b]).filter((id): id is string => !!id)
+    if (captainIds.length > 0) {
+      const { data: captains } = await supabase.from('players').select('id, first_name').in('id', captainIds)
+      const names: Record<string, string> = {}
+      ;(captains || []).forEach((c: { id: string; first_name: string }) => { names[c.id] = c.first_name })
+      setFirstNames(names)
+    }
     if (trainingIds.length > 0) {
       const { data: resultsData } = await supabase
         .from('results')
@@ -78,6 +90,10 @@ export default function ResultatsPage() {
 
   const isAdmin = effectiveIsAdmin(me?.role)
 
+  const draftsByTraining = useMemo(() => startedDraftsByTraining(drafts), [drafts])
+  const matchTeams = (trainingId: string) =>
+    teamsForMatch(teams, draftsByTraining[trainingId], (id) => (id ? firstNames[id] ?? null : null))
+
   const seasonStats = useMemo(() => {
     let winsNoir = 0
     let winsBlanc = 0
@@ -87,6 +103,8 @@ export default function ResultatsPage() {
     const orderedResults = [...results]
       .map((r) => ({ ...r, training: pastTrainings.find((t) => t.id === r.training_id) }))
       .filter((r) => r.training)
+      // Les matchs draftés n'opposent pas les équipes habituelles : ils ne comptent pas dans leur bilan
+      .filter((r) => !draftsByTraining[r.training_id])
       .sort((a, b) => new Date(a.training!.date_time).getTime() - new Date(b.training!.date_time).getTime())
 
     orderedResults.forEach((r) => {
@@ -107,7 +125,7 @@ export default function ResultatsPage() {
     const pctNoir = Math.round((winsNoir / totalMatches) * 100)
 
     return { winsNoir, winsBlanc, goalsNoir, goalsBlanc, formeNoir, formeBlanc, pctNoir }
-  }, [results, pastTrainings])
+  }, [results, pastTrainings, draftsByTraining])
 
   async function handleDeleteResult(id: string) {
     if (!confirm('Supprimer ce résultat ? Cette action est irréversible.')) return
@@ -193,6 +211,7 @@ export default function ResultatsPage() {
           .map((training) => {
             const result = results.find((r) => r.training_id === training.id)!
             const matchHighlights = highlights.filter((h) => h.result_id === result.id)
+            const mt = matchTeams(training.id)
 
             return (
               <div
@@ -204,17 +223,18 @@ export default function ResultatsPage() {
                   {gameNumbers[training.id] && <strong style={{ color: CLUB_BLUE }}>Match #{gameNumbers[training.id]}</strong>}
                   {gameNumbers[training.id] ? ' · ' : ''}
                   {new Date(training.date_time).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} · {training.location}
+                  {mt.drafted && <span style={{ marginLeft: 6, fontWeight: 600, color: CLUB_BLUE }}>· 🎲 Draft</span>}
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-                  <div style={{ flex: 1, textAlign: 'center', padding: '10px 0', borderRadius: 8, background: teams.noirColor, color: getContrastText(teams.noirColor) }}>
+                  <div style={{ flex: 1, textAlign: 'center', padding: '10px 0', borderRadius: 8, background: mt.noirColor, color: getContrastText(mt.noirColor) }}>
                     <div style={{ fontSize: 22, fontWeight: 700 }}>{result.score_noir}</div>
-                    <div style={{ fontSize: 11, letterSpacing: 0.5, opacity: 0.8 }}>{teams.noirName.toUpperCase()}</div>
+                    <div style={{ fontSize: 11, letterSpacing: 0.5, opacity: 0.8 }}>{mt.noirName.toUpperCase()}</div>
                   </div>
                   <span style={{ color: '#999', fontSize: 13 }}>vs</span>
-                  <div style={{ flex: 1, textAlign: 'center', padding: '10px 0', borderRadius: 8, background: teams.blancColor, color: getContrastText(teams.blancColor), border: '1px solid rgba(0,0,0,0.15)' }}>
+                  <div style={{ flex: 1, textAlign: 'center', padding: '10px 0', borderRadius: 8, background: mt.blancColor, color: getContrastText(mt.blancColor), border: '1px solid rgba(0,0,0,0.15)' }}>
                     <div style={{ fontSize: 22, fontWeight: 700 }}>{result.score_blanc}</div>
-                    <div style={{ fontSize: 11, letterSpacing: 0.5, opacity: 0.6 }}>{teams.blancName.toUpperCase()}</div>
+                    <div style={{ fontSize: 11, letterSpacing: 0.5, opacity: 0.6 }}>{mt.blancName.toUpperCase()}</div>
                   </div>
                 </div>
 
@@ -253,6 +273,7 @@ export default function ResultatsPage() {
           training={activeTraining}
           result={activeResult}
           highlights={activeHighlights}
+          teamsOverride={matchTeams(activeTraining.id)}
           onClose={() => setActiveTrainingId(null)}
           onSaved={loadAll}
         />
