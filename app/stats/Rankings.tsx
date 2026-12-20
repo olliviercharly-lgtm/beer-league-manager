@@ -255,12 +255,12 @@ export default function Rankings() {
         emptyText="Aucun pack ramené pour l'instant cette saison. Le premier mécène entrera dans la légende."
       />
       <RankingCard
-        icon="🏒" title="Le plus présent" subtitle={season} rows={matchesRows} meId={meId}
+        icon="🏒" title="Le Pilier de Vestiaire" subtitle={`${season} · le plus de matchs joués`} rows={matchesRows} meId={meId}
         accent="#003F6E" leaderBackground="#F2F7FC"
         emptyText="Aucun match joué pour l'instant cette saison."
       />
       <RankingCard
-        icon="⭐" title="Top player" subtitle={rateNote} rows={rateRows} meId={meId}
+        icon="⭐" title="Le Gretzky du Dimanche" subtitle={`${rateNote} · meilleur % de victoires`} rows={rateRows} meId={meId}
         accent="#2E7D5B" leaderBackground="#EEF7F2" emptyText={notEnough}
       />
       <RankingCard
@@ -268,7 +268,7 @@ export default function Rankings() {
         accent="#B23A2E" leaderBackground="#FBEFEE" emptyText={notEnough}
       />
       <RankingCard
-        icon="➕" title="Le +/-" subtitle={`${season} · buts pour − buts contre`} rows={plusMinusRows} meId={meId}
+        icon="➕" title="Le Différentiel" subtitle={`${season} · +/- : buts pour − buts contre`} rows={plusMinusRows} meId={meId}
         accent="#003F6E" leaderBackground="#F2F7FC"
         emptyText="Aucun match joué pour l'instant cette saison."
       />
@@ -283,7 +283,7 @@ export default function Rankings() {
         emptyText="Aucun transfert pour l'instant : tout le monde est resté fidèle à son maillot."
       />
       <RankingCard
-        icon="🤒" title="Roi du forfait" subtitle={season} rows={forfaitRows} meId={meId}
+        icon="🤒" title="Le Fantôme de la Patinoire" subtitle={`${season} · le plus de forfaits`} rows={forfaitRows} meId={meId}
         accent="#B23A2E" leaderBackground="#FBEFEE"
         emptyText="Aucun forfait cette saison. Une équipe d'acier."
       />
