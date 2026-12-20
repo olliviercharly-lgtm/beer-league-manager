@@ -1,7 +1,7 @@
 'use client'
 
 import NavBar from '@/app/components/NavBar'
-import BadgesTab from './BadgesTab'
+import TeamStats from './TeamStats'
 import Rankings from './Rankings'
 
 export default function StatsPage() {
@@ -10,7 +10,7 @@ export default function StatsPage() {
       <NavBar />
       <div style={{ maxWidth: 800, margin: '40px auto', fontFamily: 'sans-serif', padding: '0 16px' }}>
         <Rankings />
-        <BadgesTab />
+        <TeamStats />
       </div>
     </div>
   )
