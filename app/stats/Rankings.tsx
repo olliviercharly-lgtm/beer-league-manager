@@ -10,7 +10,7 @@ import RankingCard, { type RankingRow } from './RankingCard'
 // (évite qu'un joueur à 1 match / 1 victoire soit "Top player" avec 100 %)
 const MIN_MATCHES_FOR_RATE = 3
 type TeamKey = 'noir' | 'blanc'
-type Player = { id: string; first_name: string; last_name: string; team: string }
+type Player = { id: string; first_name: string; last_name: string; team: string; position: string | null }
 type AttendanceRow = { player_id: string; training_id: string; status: string; team: string | null; forfait_reason?: string | null }
 type Training = { id: string; date_time: string }
 type ResultRow = { training_id: string; score_noir: number; score_blanc: number }
@@ -32,7 +32,7 @@ export default function Rankings() {
       const now = new Date()
       const [meRes, playersRes, trainingsRes, beerRes] = await Promise.all([
         supabase.from('players').select('id').eq('auth_user_id', user.id).single(),
-        supabase.from('players').select('id, first_name, last_name, team'),
+        supabase.from('players').select('id, first_name, last_name, team, position'),
         supabase
           .from('trainings')
           .select('id, date_time')
@@ -176,8 +176,9 @@ export default function Rankings() {
     }
   })
 
+  // Les gardiens ne sont pas classés au Fantôme de la Patinoire
   const forfaitRows: RankingRow[] = players
-    .filter((p) => (forfaits[p.id]?.count || 0) > 0)
+    .filter((p) => p.position !== 'gardien' && (forfaits[p.id]?.count || 0) > 0)
     .map((p) => {
       const f = forfaits[p.id]
       return {
@@ -233,7 +234,7 @@ export default function Rankings() {
         emptyText="Aucun transfert pour l'instant : tout le monde est resté fidèle à son maillot."
       />
       <RankingCard
-        icon="🤒" title="Le Fantôme de la Patinoire" subtitle={`${season} · le plus de forfaits`} rows={forfaitRows} meId={meId}
+        icon="🤒" title="Le Fantôme de la Patinoire" subtitle={`${season} · le plus de forfaits (hors gardiens)`} rows={forfaitRows} meId={meId}
         accent="#B23A2E" leaderBackground="#FBEFEE"
         emptyText="Aucun forfait cette saison. Une équipe d'acier."
       />
